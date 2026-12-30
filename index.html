@@ -1,0 +1,893 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Choose Battle Arena — 5 vs 5</title>
+<style>
+  :root{
+    --bg:#dfe9ff; --panel:#ffffff; --ink:#14204a; --muted:#5a6a96;
+    --blue:#2563eb; --blue2:#38bdf8; --red:#e11d48; --red2:#fb7185;
+    --gold:#f59e0b; --line:#c7d4f5; --shadow:0 10px 30px rgba(20,32,74,.18);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0b1226; --panel:#16204a; --ink:#eef2ff; --muted:#a5b4e0; --line:#2a3a75; --shadow:0 10px 30px rgba(0,0,0,.45); }
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; font-family:ui-rounded,"Trebuchet MS","Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--ink);
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));}
+  button{font-family:inherit; cursor:pointer; min-height:44px;}
+  .wrap{max-width:1020px; margin:0 auto; padding:14px 14px 22px;}
+
+  /* score bar */
+  .scorebar{display:flex; align-items:stretch; gap:10px; margin-bottom:12px;}
+  .team{flex:1; border-radius:16px; padding:9px 14px; color:#fff; display:flex; align-items:center; justify-content:space-between; box-shadow:var(--shadow);}
+  .team.blue{background:linear-gradient(135deg,var(--blue),var(--blue2));}
+  .team.red{background:linear-gradient(135deg,var(--red),var(--red2));}
+  .team .tname{font-weight:900; letter-spacing:.06em; font-size:15px;}
+  .team .alive{font-size:26px; font-weight:900; line-height:1;}
+  .team .alive small{font-size:12px; font-weight:700; opacity:.85; display:block; letter-spacing:.08em;}
+  .mid{display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:86px; background:var(--panel);
+    border:2px solid var(--line); border-radius:16px; padding:6px 8px; box-shadow:var(--shadow);}
+  .mid .vs{font-weight:900; font-size:18px;}
+  .mid .clock{font-variant-numeric:tabular-nums; color:var(--muted); font-weight:800; font-size:14px;}
+  .wins{text-align:center; font-weight:800; color:var(--muted); margin:0 0 12px; font-size:14px;}
+  .wins b{color:var(--ink);}
+
+  /* arena */
+  .stage{position:relative; border-radius:22px; overflow:hidden; box-shadow:var(--shadow); border:3px solid var(--line); background:#3f4a2e;}
+  canvas{display:block; width:100%; height:auto; touch-action:none;}
+  .overlay{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+    background:rgba(8,14,40,.78); color:#fff; text-align:center; padding:20px; z-index:5;}
+  .overlay[hidden]{display:none;}
+  .overlay h1{margin:0; font-size:clamp(34px,7vw,58px); font-weight:900; letter-spacing:.02em; line-height:1.02;}
+  .overlay h1 .b{color:#60a5fa;} .overlay h1 .r{color:#fb7185;}
+  .overlay h1 .arena-name{display:block; font-size:.42em; letter-spacing:.14em; color:#fbbf24; margin-bottom:6px; text-transform:uppercase;}
+  .overlay p{margin:0; font-size:clamp(15px,2.6vw,18px); color:#dbe6ff; max-width:520px; line-height:1.45;}
+  .picklabel{font-weight:900; letter-spacing:.1em; font-size:13px; color:#fbbf24;}
+  .heroes{display:flex; gap:10px; flex-wrap:wrap; justify-content:center;}
+  .hero{background:#fff; color:#14204a; border:4px solid transparent; border-radius:18px; padding:12px 16px; min-width:128px;
+    display:flex; flex-direction:column; align-items:center; gap:3px; font-weight:800;}
+  .hero .face{width:44px; height:44px; border-radius:50%; display:grid; place-items:center; font-size:22px; font-weight:900; color:#fff;}
+  .hero small{color:#5a6a96; font-weight:700;}
+  .hero[aria-pressed="true"]{border-color:#fbbf24; transform:translateY(-3px);}
+  .diffs{display:flex; gap:8px;}
+  .diff{background:transparent; color:#fff; border:2px solid #7d92d6; border-radius:999px; padding:8px 18px; font-weight:900;}
+  .diff[aria-pressed="true"]{background:#f59e0b; border-color:#f59e0b; color:#231400;}
+  .bigbtn{background:linear-gradient(180deg,#fbbf24,#f59e0b); color:#231400; border:none; border-radius:999px;
+    font-size:clamp(20px,4vw,26px); font-weight:900; letter-spacing:.04em; padding:16px 44px;
+    box-shadow:0 6px 0 #b45309, 0 14px 26px rgba(0,0,0,.4);}
+  .bigbtn:active{transform:translateY(4px); box-shadow:0 2px 0 #b45309;}
+  .banner{font-size:clamp(30px,6vw,50px); font-weight:900; margin:0;}
+
+  /* controls */
+  .controls{display:flex; justify-content:space-between; align-items:center; gap:14px; margin-top:14px;}
+  .pad{display:grid; grid-template-columns:repeat(3,56px); grid-template-rows:repeat(3,56px); gap:6px;}
+  .pad button{background:var(--panel); color:var(--ink); border:2px solid var(--line); border-radius:16px; font-size:22px; font-weight:900;
+    box-shadow:0 4px 0 var(--line); user-select:none; touch-action:none;}
+  .pad button:active,.pad button.on{background:var(--blue); color:#fff;}
+  .pad .up{grid-column:2;} .pad .left{grid-column:1; grid-row:2;} .pad .right{grid-column:3; grid-row:2;} .pad .down{grid-column:2; grid-row:3;}
+  .actions{display:flex; gap:12px; align-items:center;}
+  .act{border:none; border-radius:50%; color:#fff; font-weight:900; letter-spacing:.03em; user-select:none; touch-action:none;}
+  .act.attack{width:104px; height:104px; font-size:19px; background:radial-gradient(circle at 35% 30%,#fb7185,#e11d48 70%); box-shadow:0 6px 0 #881337, var(--shadow);}
+  .act.power{width:88px; height:88px; font-size:12px; letter-spacing:0; white-space:nowrap; background:radial-gradient(circle at 35% 30%,#fcd34d,#f59e0b 70%); color:#231400; box-shadow:0 6px 0 #b45309, var(--shadow);}
+  .act:active{transform:translateY(4px);}
+  .act:disabled{filter:grayscale(.7) brightness(.75);}
+  .toolbar{display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; justify-content:center;}
+  .tool{background:var(--panel); color:var(--ink); border:2px solid var(--line); border-radius:999px; padding:9px 18px; font-weight:900;}
+  .howto{background:var(--panel); border:2px solid var(--line); border-radius:18px; padding:14px 18px; margin-top:14px; box-shadow:var(--shadow);}
+  .howto h2{margin:0 0 8px; font-size:17px;}
+  .howto ul{margin:0; padding-left:20px; line-height:1.65; color:var(--muted); font-weight:600;}
+  .howto b{color:var(--ink);}
+  kbd{background:var(--bg); border:1.5px solid var(--line); border-bottom-width:3px; border-radius:6px; padding:1px 7px; font-family:inherit; font-weight:900; color:var(--ink);}
+  .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0);}
+  @media (max-width:560px){
+    .wrap{padding:10px 10px 20px;}
+    .scorebar{gap:6px;}
+    .team{min-width:0; padding:8px 10px;}
+    .team .tname{font-size:12px; white-space:nowrap;}
+    .team .tname small{display:none;}
+    .team .alive{font-size:24px;}
+    .team .alive small{display:none;}
+    .mid{min-width:54px; padding:4px;}
+    .mid .vs{font-size:15px;} .mid .clock{font-size:12px;}
+    canvas{height:292px;}
+    .overlay{gap:8px; padding:12px;}
+    .overlay h1{font-size:30px;}
+    .overlay h1 br{display:none;}
+    .overlay .intro{display:none;}
+    .picklabel{display:none;}
+    .heroes{gap:8px; flex-wrap:nowrap;}
+    .hero{min-width:0; flex:1; padding:6px; font-size:14px; border-width:3px; gap:2px;}
+    .hero .face{width:28px; height:28px; font-size:14px;}
+    .hero small{display:none;}
+    .diff{padding:6px 14px;}
+    .bigbtn{padding:11px 34px; font-size:20px;}
+    .banner{font-size:28px;}
+    .pad{grid-template-columns:repeat(3,52px); grid-template-rows:repeat(3,52px);}
+    .act.attack{width:92px; height:92px;} .act.power{width:76px; height:76px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="scorebar" aria-label="Score">
+    <div class="team blue"><span class="tname">BLUE TEAM<br><small style="font-weight:700;opacity:.85">You + 4 soldier friends</small></span>
+      <span class="alive"><span id="blueAlive">5</span><small>STANDING</small></span></div>
+    <div class="mid"><span class="vs">VS</span><span class="clock" id="clock">0:00</span></div>
+    <div class="team red"><span class="alive"><span id="redAlive">5</span><small>STANDING</small></span>
+      <span class="tname" style="text-align:right">RED TEAM<br><small style="font-weight:700;opacity:.85">5 computer soldiers</small></span></div>
+  </div>
+  <p class="wins">Rounds won — Blue <b id="blueWins">0</b> · Red <b id="redWins">0</b></p>
+
+  <div class="stage">
+    <canvas id="game" width="720" height="520" aria-label="Choose Battle Arena: five blue soldiers with guns against five red soldiers, with crates, sandbags and walls to hide behind"></canvas>
+
+    <div class="overlay" id="startScreen">
+      <h1><span class="arena-name">Choose Battle Arena</span><span class="b">5</span> vs <span class="r">5</span><br> BATTLE</h1>
+      <p class="intro">You are the captain of the Blue soldiers. Every soldier has a gun!
+         Hide behind the crates, sandbags and walls, then shoot. Knock down all 5 Red soldiers to win!</p>
+      <span class="picklabel">PICK YOUR SOLDIER</span>
+      <div class="heroes" id="heroes"></div>
+      <div class="diffs" id="diffs" role="group" aria-label="Difficulty"></div>
+      <button class="bigbtn" id="startBtn">START BATTLE</button>
+    </div>
+
+    <div class="overlay" id="endScreen" hidden>
+      <p class="banner" id="endTitle">BLUE TEAM WINS!</p>
+      <p id="endText"></p>
+      <button class="bigbtn" id="againBtn">PLAY AGAIN</button>
+      <button class="tool" id="changeBtn" style="background:transparent;color:#fff;border-color:#7d92d6">Change soldier</button>
+    </div>
+
+    <div class="overlay" id="pauseScreen" hidden>
+      <p class="banner">PAUSED</p>
+      <button class="bigbtn" id="resumeBtn">KEEP FIGHTING</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="pad" aria-label="Move">
+      <button class="up" data-dir="up" aria-label="Move up">▲</button>
+      <button class="left" data-dir="left" aria-label="Move left">◀</button>
+      <button class="right" data-dir="right" aria-label="Move right">▶</button>
+      <button class="down" data-dir="down" aria-label="Move down">▼</button>
+    </div>
+    <div class="actions">
+      <button class="act power" id="powerBtn">GRENADE<br><span id="powerCd" style="font-size:12px">ready!</span></button>
+      <button class="act attack" id="attackBtn">SHOOT</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button class="tool" id="pauseBtn">Pause</button>
+    <button class="tool" id="restartBtn">Restart round</button>
+    <button class="tool" id="soundBtn" aria-pressed="true">Sound: On</button>
+  </div>
+
+  <section class="howto">
+    <h2>How to play</h2>
+    <ul>
+      <li><b>Move</b> with the arrow buttons, or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrow keys on a keyboard. You can also drag on the arena.</li>
+      <li><b>SHOOT</b> (or hold <kbd>Space</kbd>) fires your gun at the nearest Red soldier. Bullets cannot go through crates, sandbags or walls — hide behind them!</li>
+      <li><b>GRENADE</b> (or <kbd>E</kbd>) throws a grenade at the nearest Red soldier. It blasts everyone near where it lands, even behind cover.</li>
+      <li>Your 4 Blue soldier friends are computer players — they hide, move and shoot by themselves. Help them!</li>
+      <li>The team with soldiers still standing wins the round.</li>
+    </ul>
+  </section>
+  <p class="sr" aria-live="polite" id="announcer"></p>
+</div>
+
+<script>
+(function(){
+"use strict";
+var W=720,H=520;
+var canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
+var $=function(id){return document.getElementById(id);};
+
+var HEROES=[
+  {id:'bolt', name:'Bolt', desc:'Fast gun, fast feet', color:'#facc15', hp:100, speed:265, dmg:9,  fireCd:.22, powerCd:6},
+  {id:'titan',name:'Titan',desc:'Heavy gun, tough',   color:'#38bdf8', hp:150, speed:195, dmg:15, fireCd:.42, powerCd:7},
+  {id:'nova', name:'Nova', desc:'Grenades charge fast',color:'#c084fc', hp:115, speed:230, dmg:11, fireCd:.3,  powerCd:3.5}
+];
+var DIFFS=[
+  {id:'easy', name:'Easy', enemyDmg:.6, enemyHp:.85, enemySpeed:.9, enemyAim:.16},
+  {id:'normal',name:'Normal',enemyDmg:1, enemyHp:1, enemySpeed:1, enemyAim:.09},
+  {id:'hard', name:'Hard', enemyDmg:1.3, enemyHp:1.2, enemySpeed:1.12, enemyAim:.05}
+];
+var hero=HEROES[0], diff=DIFFS[0];
+
+var BLUE_NAMES=['Bolt','Nova','Rex','Luna'];
+var RED_NAMES=['Shadow','Viper','Titan','Blaze','Frost'];
+var BLUE_COLORS=['#38bdf8','#c084fc','#34d399','#f472b6'];
+var RED_COLORS=['#94a3b8','#a3e635','#f59e0b','#f87171','#22d3ee'];
+var SKIN=['#f2c79b','#c68863','#8d5524','#ffdbac','#e0ac69'];
+
+/* Places to hide: crates, sandbags, walls, a bunker and barrels.
+   Bullets stop on them and soldiers cannot walk through them. */
+var COVER=[
+  {kind:'crate',   x:232,y:92, w:68,h:56},
+  {kind:'crate',   x:420,y:92, w:68,h:56},
+  {kind:'sandbag', x:232,y:392,w:68,h:42},
+  {kind:'sandbag', x:420,y:392,w:68,h:42},
+  {kind:'wall',    x:192,y:282,w:36,h:100},
+  {kind:'wall',    x:492,y:282,w:36,h:100},
+  {kind:'wall',    x:192,y:138,w:36,h:100},
+  {kind:'wall',    x:492,y:138,w:36,h:100},
+  {kind:'bunker',  x:322,y:222,w:76,h:76},
+  {kind:'barrel',  x:360,y:82, r:23},
+  {kind:'barrel',  x:360,y:440,r:23},
+  {kind:'barrel',  x:288,y:300,r:20},
+  {kind:'barrel',  x:432,y:300,r:20}
+];
+
+var fighters=[], particles=[], floaters=[], rings=[], bullets=[], grenades=[];
+var state='menu'; // menu | playing | paused | over
+var elapsed=0, lastTs=0, shake=0;
+var blueWins=0, redWins=0;
+var keys={}, padDir={};
+var dragTarget=null, shooting=false;
+var soundOn=true, audioCtx=null;
+
+function beep(freq,dur,type,vol){
+  if(!soundOn) return;
+  try{
+    if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended') audioCtx.resume();
+    var o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type||'square'; o.frequency.value=freq;
+    g.gain.setValueAtTime(vol||.06,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001,audioCtx.currentTime+dur);
+    o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime+dur);
+  }catch(e){}
+}
+function shotSound(big){
+  beep(big?150:rand(700,950),big?.3:.07,big?'sawtooth':'square',big?.1:.035);
+}
+function rand(a,b){return a+Math.random()*(b-a);}
+function dist(a,b){var dx=a.x-b.x,dy=a.y-b.y;return Math.sqrt(dx*dx+dy*dy);}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+
+/* --- cover geometry --- */
+function pointInCover(x,y,pad){
+  pad=pad||0;
+  for(var i=0;i<COVER.length;i++){
+    var c=COVER[i];
+    if(c.r){ var dx=x-c.x,dy=y-c.y; if(dx*dx+dy*dy<(c.r+pad)*(c.r+pad)) return c; }
+    else if(x>c.x-pad&&x<c.x+c.w+pad&&y>c.y-pad&&y<c.y+c.h+pad) return c;
+  }
+  return null;
+}
+function lineBlocked(x1,y1,x2,y2){
+  var d=Math.sqrt((x2-x1)*(x2-x1)+(y2-y1)*(y2-y1));
+  var steps=Math.max(2,Math.ceil(d/14));
+  for(var i=1;i<steps;i++){
+    var t=i/steps;
+    if(pointInCover(x1+(x2-x1)*t,y1+(y2-y1)*t,2)) return true;
+  }
+  return false;
+}
+function pushOutOfCover(f){
+  for(var i=0;i<COVER.length;i++){
+    var c=COVER[i], rad=20;
+    if(c.r){
+      var dx=f.x-c.x, dy=f.y-c.y, d=Math.sqrt(dx*dx+dy*dy), min=c.r+rad;
+      if(d>0&&d<min){ f.x=c.x+dx/d*min; f.y=c.y+dy/d*min; }
+      else if(d===0){ f.x=c.x+min; }
+    }else{
+      var nx=clamp(f.x,c.x,c.x+c.w), ny=clamp(f.y,c.y,c.y+c.h);
+      var ddx=f.x-nx, ddy=f.y-ny, dd=Math.sqrt(ddx*ddx+ddy*ddy);
+      if(dd>0&&dd<rad){ f.x=nx+ddx/dd*rad; f.y=ny+ddy/dd*rad; }
+      else if(dd===0){ // centre inside: push out the nearest side
+        var left=f.x-c.x, right=c.x+c.w-f.x, top=f.y-c.y, bot=c.y+c.h-f.y;
+        var m=Math.min(left,right,top,bot);
+        if(m===left)f.x=c.x-rad; else if(m===right)f.x=c.x+c.w+rad;
+        else if(m===top)f.y=c.y-rad; else f.y=c.y+c.h+rad;
+      }
+    }
+  }
+}
+
+function makeFighter(name,team,x,y,color,opts){
+  opts=opts||{};
+  var spots=[];
+  for(var i=0;i<7;i++) spots.push({x:rand(-13,13),y:rand(-13,13),r:rand(3.5,6.5)});
+  return {name:name,team:team,x:x,y:y,vx:0,vy:0,r:24,
+    hp:opts.hp||115,maxHp:opts.hp||115,speed:opts.speed||215,dmg:opts.dmg||10,
+    fireCd:opts.fireCd||.8,aimSpread:opts.aimSpread||.1,
+    color:color,skin:SKIN[Math.floor(Math.random()*SKIN.length)],spots:spots,
+    isPlayer:!!opts.isPlayer,face:team==='blue'?1:-1,aim:team==='blue'?0:Math.PI,
+    attackCd:rand(.4,1.1),powerCd:0,powerMax:opts.powerCd||6,
+    muzzle:0,flash:0,ko:false,koT:0,walk:rand(0,6),retarget:0,target:null,
+    aiOff:rand(-40,40),strafe:Math.random()<.5?-1:1,strafeT:rand(1,2.4),range:rand(205,300)};
+}
+
+function setupRound(){
+  fighters=[]; particles=[]; floaters=[]; rings=[]; bullets=[]; grenades=[];
+  elapsed=0; shake=0; shooting=false;
+  var ys=[92,178,264,350,436];
+  fighters.push(makeFighter('You','blue',118,264,hero.color,
+    {isPlayer:true,hp:hero.hp,speed:hero.speed,dmg:hero.dmg,fireCd:hero.fireCd,aimSpread:.035,powerCd:hero.powerCd}));
+  var bi=0;
+  for(var i=0;i<5;i++){
+    if(i===2) continue;
+    fighters.push(makeFighter(BLUE_NAMES[bi],'blue',104+(i%2)*44,ys[i],BLUE_COLORS[bi],
+      {hp:115,speed:rand(200,235),dmg:10,fireCd:rand(.75,1.05),aimSpread:.1}));
+    bi++;
+  }
+  for(var j=0;j<5;j++){
+    fighters.push(makeFighter(RED_NAMES[j],'red',616-(j%2)*44,ys[j],RED_COLORS[j],
+      {hp:Math.round(115*diff.enemyHp),speed:rand(195,230)*diff.enemySpeed,
+       dmg:10*diff.enemyDmg,fireCd:rand(.8,1.1),aimSpread:diff.enemyAim}));
+  }
+  updateScore(); updatePowerBtn();
+}
+
+function alive(team){return fighters.filter(function(f){return f.team===team&&!f.ko;});}
+function player(){return fighters[0];}
+function fmtTime(s){var m=Math.floor(s/60),ss=Math.floor(s%60);return m+':'+(ss<10?'0':'')+ss;}
+
+function updateScore(){
+  $('blueAlive').textContent=alive('blue').length;
+  $('redAlive').textContent=alive('red').length;
+  $('blueWins').textContent=blueWins;
+  $('redWins').textContent=redWins;
+  $('clock').textContent=fmtTime(elapsed);
+}
+function announce(msg){$('announcer').textContent=msg;}
+
+function hit(attacker,target,dmg,power){
+  if(target.ko) return;
+  dmg=Math.max(1,Math.round(dmg*rand(.85,1.2)));
+  target.hp-=dmg; target.flash=.16;
+  var dx=target.x-attacker.x, dy=target.y-attacker.y, d=Math.sqrt(dx*dx+dy*dy)||1;
+  var kb=power?320:60;
+  target.vx+=dx/d*kb; target.vy+=dy/d*kb;
+  floaters.push({x:target.x+rand(-8,8),y:target.y-56,text:'-'+dmg,t:0,color:power?'#fbbf24':'#ffffff',big:power});
+  for(var i=0;i<(power?18:6);i++){
+    particles.push({x:target.x,y:target.y-8,vx:rand(-170,170),vy:rand(-210,30),t:0,life:rand(.3,.6),
+      color:power?'#fbbf24':'#fde68a',r:rand(2.5,5.5)});
+  }
+  beep(power?180:rand(320,430),power?.25:.08,power?'sawtooth':'square',power?.09:.04);
+  if(target.hp<=0){
+    target.hp=0; target.ko=true; target.koT=0;
+    floaters.push({x:target.x,y:target.y-82,text:'DOWN!',t:0,color:'#fbbf24',big:true});
+    beep(140,.35,'triangle',.1); setTimeout(function(){beep(90,.4,'triangle',.1);},120);
+    announce(target.name+' is down! Blue '+alive('blue').length+' standing, Red '+alive('red').length+' standing.');
+    updateScore(); checkEnd();
+  }
+}
+
+function nearestEnemy(f){
+  var best=null,bd=1e9;
+  fighters.forEach(function(o){
+    if(o.team===f.team||o.ko) return;
+    var d=dist(f,o); if(d<bd){bd=d;best=o;}
+  });
+  return best;
+}
+
+function tryShoot(f){
+  if(f.ko||f.attackCd>0||state!=='playing') return;
+  var t=f.isPlayer?nearestEnemy(f):f.target;
+  if(!t||t.ko) t=nearestEnemy(f);
+  if(!t) return;
+  f.attackCd=f.fireCd*rand(.9,1.15);
+  f.aim=Math.atan2((t.y-8)-(f.y-8),t.x-f.x);
+  f.face=Math.cos(f.aim)>=0?1:-1;
+  var ang=f.aim+rand(-f.aimSpread,f.aimSpread);
+  var gx=f.x+Math.cos(f.aim)*36, gy=f.y-8+Math.sin(f.aim)*36;
+  bullets.push({x:gx,y:gy,vx:Math.cos(ang)*760,vy:Math.sin(ang)*760,
+    team:f.team,from:f,dmg:f.dmg,life:.85});
+  f.muzzle=.07;
+  f.vx-=Math.cos(f.aim)*26; f.vy-=Math.sin(f.aim)*26; // recoil
+  shotSound(false);
+}
+
+function tryPower(){
+  var p=player();
+  if(state!=='playing'||p.ko||p.powerCd>0) return;
+  p.powerCd=p.powerMax;
+  var t=nearestEnemy(p);
+  var tx=t?t.x:p.x+p.face*220, ty=t?t.y:p.y;
+  grenades.push({x:p.x,y:p.y-14,sx:p.x,sy:p.y-14,tx:tx,ty:ty,t:0,dur:.75,from:p});
+  beep(520,.12,'sine',.05);
+  updatePowerBtn();
+}
+function explodeGrenade(g){
+  rings.push({x:g.tx,y:g.ty,r:16,t:0});
+  shake=Math.max(shake,8);
+  shotSound(true); beep(90,.45,'triangle',.12);
+  for(var i=0;i<26;i++){
+    particles.push({x:g.tx,y:g.ty,vx:rand(-280,280),vy:rand(-320,60),t:0,life:rand(.35,.8),
+      color:['#fbbf24','#f97316','#fde68a','#9ca3af'][i%4],r:rand(3,7)});
+  }
+  var hitAny=false;
+  fighters.forEach(function(o){
+    if(o.team==='red'&&!o.ko){
+      var d=Math.sqrt((o.x-g.tx)*(o.x-g.tx)+(o.y-g.ty)*(o.y-g.ty));
+      if(d<=118){ hit(g.from,o,g.from.dmg*2.6,true); hitAny=true; }
+    }
+  });
+  if(!hitAny) floaters.push({x:g.tx,y:g.ty-40,text:'BOOM!',t:0,color:'#fbbf24',big:true});
+}
+
+function aiMove(f,dt){
+  f.retarget-=dt;
+  if(f.retarget<=0||!f.target||f.target.ko){f.target=nearestEnemy(f);f.retarget=rand(.4,.9);}
+  var t=f.target; if(!t) return;
+  var dx=t.x-f.x, dy=t.y-f.y, d=Math.sqrt(dx*dx+dy*dy)||1;
+  f.aim=Math.atan2(dy,dx); f.face=dx>=0?1:-1;
+  var blocked=lineBlocked(f.x,f.y-8,t.x,t.y-8);
+  f.strafeT-=dt;
+  if(f.strafeT<=0){f.strafe*=-1;f.strafeT=rand(.9,2.2);}
+  var mx=0,my=0;
+  if(blocked||d>f.range+45){ mx=dx/d; my=dy/d; }        // move up / come out of hiding to get a shot
+  else if(d<f.range-70){ mx=-dx/d; my=-dy/d; }          // too close: back off
+  // strafe sideways so they are harder to hit, ducking around cover
+  mx+=-dy/d*f.strafe*.75; my+=dx/d*f.strafe*.75;
+  var md=Math.sqrt(mx*mx+my*my)||1;
+  f.vx+=mx/md*f.speed*3.6*dt; f.vy+=my/md*f.speed*3.6*dt;
+  f.walk+=dt*11;
+  if(!blocked&&d<460) tryShoot(f);
+}
+
+function playerMove(dt){
+  var p=player(); if(p.ko) return;
+  var mx=0,my=0;
+  if(keys.left||padDir.left)mx-=1; if(keys.right||padDir.right)mx+=1;
+  if(keys.up||padDir.up)my-=1; if(keys.down||padDir.down)my+=1;
+  if(mx||my){
+    var d=Math.sqrt(mx*mx+my*my);
+    p.vx+=mx/d*p.speed*4.6*dt; p.vy+=my/d*p.speed*4.6*dt;
+    p.walk+=dt*12; dragTarget=null;
+  }else if(dragTarget){
+    var dx=dragTarget.x-p.x, dy=dragTarget.y-p.y, dd=Math.sqrt(dx*dx+dy*dy);
+    if(dd>14){
+      p.vx+=dx/dd*p.speed*4.6*dt; p.vy+=dy/dd*p.speed*4.6*dt;
+      p.walk+=dt*12;
+    }
+  }
+  var t=nearestEnemy(p);
+  if(t){ p.aim=Math.atan2(t.y-p.y,t.x-p.x); p.face=t.x>=p.x?1:-1; }
+  if(shooting) tryShoot(p);
+}
+
+function updateProjectiles(dt){
+  bullets=bullets.filter(function(b){
+    b.life-=dt; b.x+=b.vx*dt; b.y+=b.vy*dt;
+    if(b.life<=0||b.x<-10||b.x>W+10||b.y<-10||b.y>H+10) return false;
+    if(pointInCover(b.x,b.y,0)){ // bullet stops on cover
+      for(var i=0;i<4;i++) particles.push({x:b.x,y:b.y,vx:rand(-90,90),vy:rand(-140,-10),t:0,life:rand(.2,.4),color:'#d6c9a8',r:rand(2,4)});
+      return false;
+    }
+    for(var j=0;j<fighters.length;j++){
+      var o=fighters[j];
+      if(o.team===b.team||o.ko) continue;
+      var dx=o.x-b.x, dy=(o.y-8)-b.y;
+      if(dx*dx+dy*dy<24*24){ hit(b.from,o,b.dmg,false); return false; }
+    }
+    return true;
+  });
+  grenades=grenades.filter(function(g){
+    g.t+=dt;
+    var k=Math.min(1,g.t/g.dur);
+    g.x=g.sx+(g.tx-g.sx)*k; g.y=g.sy+(g.ty-g.sy)*k-Math.sin(k*Math.PI)*70;
+    if(k>=1){ explodeGrenade(g); return false; }
+    return true;
+  });
+}
+
+function update(dt){
+  elapsed+=dt;
+  fighters.forEach(function(f){
+    if(f.attackCd>0)f.attackCd-=dt;
+    if(f.powerCd>0)f.powerCd-=dt;
+    if(f.muzzle>0)f.muzzle-=dt;
+    if(f.flash>0)f.flash-=dt;
+    if(f.ko){f.koT+=dt;}
+    else if(f.isPlayer){playerMove(dt);}
+    else{aiMove(f,dt);}
+    fighters.forEach(function(o){
+      if(o===f||o.ko) return;
+      var dx=f.x-o.x,dy=f.y-o.y,d=Math.sqrt(dx*dx+dy*dy);
+      if(d>0&&d<52){f.vx+=dx/d*240*dt;f.vy+=dy/d*240*dt;}
+    });
+    f.x+=f.vx*dt; f.y+=f.vy*dt;
+    f.vx*=Math.pow(.0018,dt); f.vy*=Math.pow(.0018,dt);
+    f.x=clamp(f.x,36,W-36); f.y=clamp(f.y,66,H-36);
+    pushOutOfCover(f);
+  });
+  updateProjectiles(dt);
+  particles=particles.filter(function(p){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=520*dt;return p.t<p.life;});
+  floaters=floaters.filter(function(p){p.t+=dt;p.y-=46*dt;return p.t<.95;});
+  rings=rings.filter(function(r){r.t+=dt;r.r+=560*dt;return r.t<.45;});
+  if(shake>0)shake=Math.max(0,shake-26*dt);
+  if(elapsed>=180) checkEnd(true);
+  updateScore(); updatePowerBtn();
+}
+
+function checkEnd(timeUp){
+  if(state!=='playing') return;
+  var b=alive('blue').length, r=alive('red').length;
+  var winner=null;
+  if(r===0) winner='blue';
+  else if(b===0) winner='red';
+  else if(timeUp){
+    var bh=alive('blue').reduce(function(s,f){return s+f.hp;},0);
+    var rh=alive('red').reduce(function(s,f){return s+f.hp;},0);
+    winner=bh>=rh?'blue':'red';
+  }
+  if(!winner) return;
+  state='over'; shooting=false;
+  if(winner==='blue')blueWins++; else redWins++;
+  updateScore();
+  var p=player();
+  $('endTitle').textContent=winner==='blue'?'BLUE TEAM WINS!':'RED TEAM WINS';
+  $('endTitle').style.color=winner==='blue'?'#60a5fa':'#fb7185';
+  $('endText').textContent=(winner==='blue'
+    ?'Great shooting, captain! All 5 Red soldiers are down. '
+    :'The Red soldiers won this round. Hide behind cover and try again! ')
+    +'You finished with '+Math.max(0,Math.round(p.hp))+' health in '+fmtTime(elapsed)+'.';
+  announce($('endTitle').textContent);
+  beep(winner==='blue'?660:220,.3,'triangle',.1);
+  setTimeout(function(){beep(winner==='blue'?880:180,.4,'triangle',.1);},180);
+  setTimeout(function(){ if(state==='over') $('endScreen').hidden=false; },900);
+}
+
+function updatePowerBtn(){
+  var p=fighters[0]; if(!p) return;
+  var btn=$('powerBtn');
+  if(p.powerCd>0){btn.disabled=true;$('powerCd').textContent=Math.ceil(p.powerCd)+'s';}
+  else{btn.disabled=false;$('powerCd').textContent='ready!';}
+}
+
+/* ---------- drawing ---------- */
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+function drawArena(){
+  // big battlefield ground
+  var g=ctx.createLinearGradient(0,0,W,0);
+  g.addColorStop(0,'#42506b');g.addColorStop(.28,'#5a6142');g.addColorStop(.5,'#6b6a4a');
+  g.addColorStop(.72,'#65584a');g.addColorStop(1,'#6e4250');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // dirt patches
+  ctx.fillStyle='rgba(0,0,0,.10)';
+  var patches=[[90,120,90,44],[300,60,120,40],[560,150,110,50],[180,330,130,46],[470,360,120,44],[330,470,150,40],[620,470,90,36],[60,470,100,36]];
+  patches.forEach(function(p){ctx.beginPath();ctx.ellipse(p[0],p[1],p[2]/2,p[3]/2,0,0,Math.PI*2);ctx.fill();});
+  ctx.fillStyle='rgba(255,255,255,.06)';
+  patches.forEach(function(p){ctx.beginPath();ctx.ellipse(p[0]+26,p[1]+18,p[2]/3,p[3]/3,0,0,Math.PI*2);ctx.fill();});
+  // base zones
+  ctx.fillStyle='rgba(37,99,235,.20)';ctx.fillRect(0,0,86,H);
+  ctx.fillStyle='rgba(225,29,72,.20)';ctx.fillRect(W-86,0,86,H);
+  ctx.strokeStyle='rgba(255,255,255,.30)';ctx.lineWidth=3;ctx.setLineDash([10,8]);
+  ctx.beginPath();ctx.moveTo(86,0);ctx.lineTo(86,H);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(W-86,0);ctx.lineTo(W-86,H);ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font='900 26px "Trebuchet MS",sans-serif';ctx.textAlign='center';
+  ctx.fillStyle='rgba(191,219,254,.75)';ctx.fillText('BLUE',120,42);
+  ctx.fillStyle='rgba(254,205,211,.8)';ctx.fillText('RED',W-120,42);
+  ctx.font='900 15px "Trebuchet MS",sans-serif';
+  ctx.fillStyle='rgba(255,255,255,.55)';ctx.fillText('BASE',43,H-16);ctx.fillText('BASE',W-43,H-16);
+  // flags at each base
+  drawFlag(30,58,'#2563eb'); drawFlag(W-30,58,'#e11d48');
+}
+function drawFlag(x,y,color){
+  ctx.strokeStyle='#e5e7eb';ctx.lineWidth=4;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(x,y+56);ctx.lineTo(x,y-26);ctx.stroke();
+  ctx.fillStyle=color;
+  ctx.beginPath();ctx.moveTo(x,y-26);ctx.lineTo(x+(x<W/2?34:-34),y-16);ctx.lineTo(x,y-6);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#fbbf24';ctx.beginPath();ctx.arc(x,y-29,4.5,0,Math.PI*2);ctx.fill();
+}
+function drawCover(c){
+  ctx.fillStyle='rgba(0,0,0,.30)';
+  if(c.r){ctx.beginPath();ctx.ellipse(c.x,c.y+c.r*.85,c.r,c.r*.34,0,0,Math.PI*2);ctx.fill();}
+  else{ctx.beginPath();ctx.ellipse(c.x+c.w/2,c.y+c.h+4,c.w/2,9,0,0,Math.PI*2);ctx.fill();}
+  if(c.kind==='crate'){
+    ctx.fillStyle='#9a6a35';roundRect(c.x,c.y,c.w,c.h,5);ctx.fill();
+    ctx.strokeStyle='#6e4a20';ctx.lineWidth=4;roundRect(c.x+2,c.y+2,c.w-4,c.h-4,4);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(c.x+3,c.y+3);ctx.lineTo(c.x+c.w-3,c.y+c.h-3);
+    ctx.moveTo(c.x+c.w-3,c.y+3);ctx.lineTo(c.x+3,c.y+c.h-3);ctx.stroke();
+    ctx.fillStyle='rgba(255,255,255,.14)';ctx.fillRect(c.x,c.y,c.w,7);
+  }else if(c.kind==='sandbag'){
+    var rows=3,bw=c.w/3;
+    for(var r=0;r<rows;r++)for(var i=0;i<3;i++){
+      var bx=c.x+i*bw+(r%2?bw/2-bw/4:0)- (r%2?bw/4:0), by=c.y+r*(c.h/rows);
+      ctx.fillStyle=r%2?'#a08c5a':'#b3a06b';
+      roundRect(bx+1,by+1,bw-2,c.h/rows-2,8);ctx.fill();
+      ctx.strokeStyle='rgba(90,74,40,.55)';ctx.lineWidth=2;roundRect(bx+1,by+1,bw-2,c.h/rows-2,8);ctx.stroke();
+    }
+  }else if(c.kind==='wall'){
+    ctx.fillStyle='#8b93a3';roundRect(c.x,c.y,c.w,c.h,5);ctx.fill();
+    ctx.fillStyle='#a7aebd';ctx.fillRect(c.x,c.y,c.w,9);
+    ctx.strokeStyle='rgba(40,46,60,.5)';ctx.lineWidth=2.5;
+    for(var wy=c.y+24;wy<c.y+c.h-6;wy+=24){ctx.beginPath();ctx.moveTo(c.x+3,wy);ctx.lineTo(c.x+c.w-3,wy);ctx.stroke();}
+    ctx.fillStyle='#f59e0b';ctx.fillRect(c.x,c.y+c.h-12,c.w,7);
+  }else if(c.kind==='bunker'){
+    ctx.fillStyle='#7c828e';roundRect(c.x,c.y,c.w,c.h,9);ctx.fill();
+    ctx.fillStyle='#99a0ac';roundRect(c.x+6,c.y+6,c.w-12,c.h-12,7);ctx.fill();
+    ctx.fillStyle='#39404d';roundRect(c.x+10,c.y+c.h/2-7,c.w-20,14,6);ctx.fill(); // firing slit
+    ctx.strokeStyle='rgba(40,46,60,.55)';ctx.lineWidth=3;roundRect(c.x+2,c.y+2,c.w-4,c.h-4,8);ctx.stroke();
+    ctx.fillStyle='#fbbf24';ctx.font='900 17px "Trebuchet MS",sans-serif';ctx.textAlign='center';
+    ctx.fillText('★',c.x+c.w/2,c.y+24);
+  }else if(c.kind==='barrel'){
+    ctx.fillStyle='#5b6b3f';ctx.beginPath();ctx.arc(c.x,c.y,c.r,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#3e4a2a';ctx.lineWidth=4;ctx.beginPath();ctx.arc(c.x,c.y,c.r-3,0,Math.PI*2);ctx.stroke();
+    ctx.beginPath();ctx.arc(c.x,c.y,c.r*.55,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle='rgba(255,255,255,.20)';ctx.beginPath();ctx.arc(c.x-c.r*.35,c.y-c.r*.35,c.r*.28,0,Math.PI*2);ctx.fill();
+  }
+}
+function drawSoldier(f){
+  var bob=f.ko?0:Math.abs(Math.sin(f.walk))*3.5;
+  var y=f.y-bob;
+  ctx.fillStyle='rgba(0,0,0,.34)';
+  ctx.beginPath();ctx.ellipse(f.x,f.y+30,26,8,0,0,Math.PI*2);ctx.fill();
+  ctx.save();ctx.translate(f.x,y);
+  if(f.ko) ctx.rotate(f.face*1.35);
+  var teamColor=f.team==='blue'?'#2563eb':'#e11d48';
+  var camo=f.team==='blue'?'#4a5d6e':'#6e5540';
+  var camoDark=f.team==='blue'?'#33424f':'#4f3d2c';
+  // legs (camo trousers + boots)
+  var step=f.ko?0:Math.sin(f.walk)*9;
+  ctx.strokeStyle=camoDark;ctx.lineWidth=10;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(-6,12);ctx.lineTo(-6+step,29);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(6,12);ctx.lineTo(6-step,29);ctx.stroke();
+  ctx.fillStyle='#22262b';
+  ctx.beginPath();ctx.ellipse(-6+step+f.face*3,31,7,4,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.ellipse(6-step+f.face*3,31,7,4,0,0,Math.PI*2);ctx.fill();
+  // backpack
+  ctx.fillStyle=camoDark;roundRect(-f.face*24-7,-14,14,26,6);ctx.fill();
+  // body: camo uniform
+  ctx.fillStyle=f.flash>0?'#ffffff':camo;
+  roundRect(-17,-17,34,34,11);ctx.fill();
+  ctx.save();roundRect(-17,-17,34,34,11);ctx.clip();
+  ctx.fillStyle=camoDark;
+  f.spots.forEach(function(s){ctx.beginPath();ctx.ellipse(s.x,s.y,s.r,s.r*.65,.6,0,Math.PI*2);ctx.fill();});
+  ctx.restore();
+  // vest + team stripe
+  ctx.fillStyle='rgba(24,28,34,.82)';roundRect(-13,-13,26,20,6);ctx.fill();
+  ctx.fillStyle=teamColor;ctx.fillRect(-17,8,34,7);
+  ctx.fillStyle=f.color;ctx.fillRect(-17,15,34,3);
+  // head
+  ctx.fillStyle=f.flash>0?'#ffffff':f.skin;
+  ctx.beginPath();ctx.arc(0,-30,15,0,Math.PI*2);ctx.fill();
+  // helmet
+  ctx.fillStyle=teamColor;
+  ctx.beginPath();ctx.arc(0,-32,16.5,Math.PI,0);ctx.closePath();ctx.fill();
+  ctx.fillRect(-18,-34,36,5);
+  ctx.fillStyle=f.color;ctx.fillRect(-18,-34,36,2.5);
+  ctx.fillStyle='rgba(255,255,255,.35)';
+  ctx.beginPath();ctx.ellipse(-6,-42,7,3.4,-.5,0,Math.PI*2);ctx.fill();
+  // eyes
+  ctx.fillStyle='#111827';
+  if(f.ko){
+    ctx.font='900 11px sans-serif';ctx.textAlign='center';
+    ctx.fillText('× ×',0,-20);
+  }else{
+    ctx.beginPath();ctx.arc(f.face*5-4,-24,2.2,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.arc(f.face*5+5,-24,2.2,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#111827';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(f.face*4,-17,4.2,0.15*Math.PI,0.85*Math.PI);ctx.stroke();
+  }
+  ctx.restore();
+
+  if(!f.ko){
+    // gun, aimed at the enemy
+    var gx=f.x, gy=y-8;
+    ctx.save();ctx.translate(gx,gy);ctx.rotate(f.aim);
+    if(Math.cos(f.aim)<0) ctx.scale(1,-1);
+    // arms holding the gun
+    ctx.strokeStyle=f.skin;ctx.lineWidth=8;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(-4,6);ctx.lineTo(14,3);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(-6,9);ctx.lineTo(26,4);ctx.stroke();
+    // rifle
+    ctx.fillStyle='#2b2f36';
+    roundRect(-12,-4,34,8,3);ctx.fill();          // body
+    ctx.fillRect(20,-2.4,17,4.8);                 // barrel
+    ctx.fillRect(34,-3.6,5,7.2);                  // muzzle
+    ctx.fillStyle='#454b55';
+    ctx.fillRect(2,4,6,10);                       // magazine
+    ctx.fillRect(8,-9,9,5);                       // sight
+    ctx.fillStyle='#5b4632';
+    ctx.beginPath();ctx.moveTo(-12,-3);ctx.lineTo(-21,2);ctx.lineTo(-19,8);ctx.lineTo(-10,5);ctx.closePath();ctx.fill(); // stock
+    ctx.fillStyle=f.color;ctx.fillRect(12,-4,4,8);
+    if(f.muzzle>0){ // muzzle flash
+      ctx.fillStyle='#fde68a';
+      ctx.beginPath();
+      ctx.moveTo(39,0);ctx.lineTo(56,-7);ctx.lineTo(50,0);ctx.lineTo(56,7);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#f97316';ctx.beginPath();ctx.arc(43,0,5,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+  }
+  if(f.ko){
+    ctx.fillStyle='#fbbf24';ctx.font='15px sans-serif';ctx.textAlign='center';
+    for(var s=0;s<3;s++){
+      var a=f.koT*4+s*(Math.PI*2/3);
+      ctx.fillText('★',f.x+Math.cos(a)*24,f.y-40+Math.sin(a)*6);
+    }
+    return;
+  }
+  // name + health
+  ctx.font=(f.isPlayer?'900 16px':'800 13px')+' "Trebuchet MS",sans-serif';
+  ctx.textAlign='center';
+  ctx.lineWidth=4;ctx.strokeStyle='rgba(5,10,35,.75)';
+  var label=f.isPlayer?'YOU':f.name;
+  ctx.strokeText(label,f.x,y-62);
+  ctx.fillStyle=f.isPlayer?'#fde68a':'#ffffff';
+  ctx.fillText(label,f.x,y-62);
+  var bw=54,pct=clamp(f.hp/f.maxHp,0,1);
+  ctx.fillStyle='rgba(5,10,35,.7)';roundRect(f.x-bw/2,y-57,bw,8,4);ctx.fill();
+  ctx.fillStyle=pct>.45?'#22c55e':(pct>.22?'#f59e0b':'#ef4444');
+  if(pct>0){roundRect(f.x-bw/2+1,y-56,(bw-2)*pct,6,3);ctx.fill();}
+  if(f.isPlayer){
+    ctx.fillStyle='#fbbf24';
+    ctx.beginPath();ctx.moveTo(f.x,y-90);ctx.lineTo(f.x-8,y-78);ctx.lineTo(f.x+8,y-78);ctx.closePath();ctx.fill();
+  }
+}
+function draw(){
+  ctx.save();
+  if(shake>0)ctx.translate(rand(-shake,shake),rand(-shake,shake));
+  drawArena();
+  // cover and soldiers sorted together so soldiers can hide behind things
+  var items=[];
+  COVER.forEach(function(c){items.push({y:c.r?c.y+c.r:c.y+c.h,cover:c});});
+  fighters.forEach(function(f){items.push({y:f.y+30,fighter:f});});
+  items.sort(function(a,b){return a.y-b.y;});
+  items.forEach(function(it){ if(it.cover)drawCover(it.cover); else drawSoldier(it.fighter); });
+  // bullets (tracers)
+  bullets.forEach(function(b){
+    ctx.strokeStyle=b.team==='blue'?'#bae6fd':'#fecdd3';ctx.lineWidth=3.4;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(b.x-b.vx*.022,b.y-b.vy*.022);ctx.lineTo(b.x,b.y);ctx.stroke();
+    ctx.fillStyle='#fff7cc';ctx.beginPath();ctx.arc(b.x,b.y,2.6,0,Math.PI*2);ctx.fill();
+  });
+  // grenades in the air + landing marker
+  grenades.forEach(function(g){
+    ctx.strokeStyle='rgba(251,191,36,.85)';ctx.lineWidth=2.5;
+    ctx.beginPath();ctx.arc(g.tx,g.ty,13+Math.sin(g.t*16)*3,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle='#3f6212';ctx.beginPath();ctx.arc(g.x,g.y,8,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#365314';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(g.x-8,g.y);ctx.lineTo(g.x+8,g.y);ctx.moveTo(g.x,g.y-8);ctx.lineTo(g.x,g.y+8);ctx.stroke();
+    ctx.fillStyle='#9ca3af';ctx.fillRect(g.x-2.5,g.y-13,5,6);
+  });
+  rings.forEach(function(r){
+    ctx.strokeStyle='rgba(251,191,36,'+(1-r.t/.45)+')';ctx.lineWidth=9;
+    ctx.beginPath();ctx.arc(r.x,r.y,r.r,0,Math.PI*2);ctx.stroke();
+  });
+  particles.forEach(function(p){
+    ctx.globalAlpha=1-p.t/p.life;ctx.fillStyle=p.color;
+    ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();
+  });
+  ctx.globalAlpha=1;
+  floaters.forEach(function(p){
+    ctx.globalAlpha=1-p.t/.95;
+    ctx.font='900 '+(p.big?30:19)+'px "Trebuchet MS",sans-serif';ctx.textAlign='center';
+    ctx.lineWidth=5;ctx.strokeStyle='rgba(5,10,35,.8)';
+    ctx.strokeText(p.text,p.x,p.y);ctx.fillStyle=p.color;ctx.fillText(p.text,p.x,p.y);
+  });
+  ctx.globalAlpha=1;
+  ctx.restore();
+}
+function loop(ts){
+  requestAnimationFrame(loop);
+  var dt=Math.min(.033,(ts-lastTs)/1000||0); lastTs=ts;
+  if(state==='playing') update(dt);
+  else if(state==='over'){
+    updateProjectiles(dt);
+    particles=particles.filter(function(p){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=520*dt;return p.t<p.life;});
+    floaters=floaters.filter(function(p){p.t+=dt;p.y-=46*dt;return p.t<.95;});
+    fighters.forEach(function(f){if(f.ko)f.koT+=dt;if(f.muzzle>0)f.muzzle-=dt;});
+  }
+  draw();
+}
+
+/* ---------- controls ---------- */
+function startGame(){
+  setupRound();
+  state='playing';
+  $('startScreen').hidden=true;$('endScreen').hidden=true;$('pauseScreen').hidden=true;
+  $('pauseBtn').textContent='Pause';
+  announce('Battle started! Five blue soldiers against five red soldiers. Hide behind cover and shoot!');
+  beep(660,.15,'square',.07);setTimeout(function(){beep(880,.2,'square',.07);},140);
+}
+$('startBtn').addEventListener('click',startGame);
+$('againBtn').addEventListener('click',startGame);
+$('changeBtn').addEventListener('click',function(){
+  state='menu';$('endScreen').hidden=true;$('startScreen').hidden=false;setupRound();
+});
+$('restartBtn').addEventListener('click',function(){ if(state!=='menu') startGame(); });
+function togglePause(){
+  if(state==='playing'){state='paused';shooting=false;$('pauseScreen').hidden=false;$('pauseBtn').textContent='Resume';}
+  else if(state==='paused'){state='playing';$('pauseScreen').hidden=true;$('pauseBtn').textContent='Pause';}
+}
+$('pauseBtn').addEventListener('click',togglePause);
+$('resumeBtn').addEventListener('click',togglePause);
+$('soundBtn').addEventListener('click',function(){
+  soundOn=!soundOn;
+  this.textContent='Sound: '+(soundOn?'On':'Off');
+  this.setAttribute('aria-pressed',soundOn?'true':'false');
+  if(soundOn)beep(660,.12,'square',.06);
+});
+var attackBtn=$('attackBtn');
+attackBtn.addEventListener('pointerdown',function(e){e.preventDefault();shooting=true;if(state==='playing')tryShoot(player());});
+['pointerup','pointerleave','pointercancel'].forEach(function(ev){
+  attackBtn.addEventListener(ev,function(){shooting=false;});
+});
+attackBtn.addEventListener('contextmenu',function(e){e.preventDefault();});
+$('powerBtn').addEventListener('pointerdown',function(e){e.preventDefault();tryPower();});
+
+document.querySelectorAll('.pad button').forEach(function(btn){
+  var dir=btn.getAttribute('data-dir');
+  function on(e){e.preventDefault();padDir[dir]=true;btn.classList.add('on');}
+  function off(){padDir[dir]=false;btn.classList.remove('on');}
+  btn.addEventListener('pointerdown',on);
+  btn.addEventListener('pointerup',off);
+  btn.addEventListener('pointerleave',off);
+  btn.addEventListener('pointercancel',off);
+  btn.addEventListener('contextmenu',function(e){e.preventDefault();});
+});
+
+var KEYMAP={arrowup:'up',w:'up',arrowdown:'down',s:'down',arrowleft:'left',a:'left',arrowright:'right',d:'right'};
+document.addEventListener('keydown',function(e){
+  var k=e.key.toLowerCase();
+  if(KEYMAP[k]){keys[KEYMAP[k]]=true;e.preventDefault();}
+  else if(k===' '){e.preventDefault();if(state==='playing'){shooting=true;tryShoot(player());}else if(state==='menu')startGame();}
+  else if(k==='e'){tryPower();}
+  else if(k==='p'||k==='escape'){togglePause();}
+});
+document.addEventListener('keyup',function(e){
+  var k=e.key.toLowerCase();
+  if(KEYMAP[k])keys[KEYMAP[k]]=false;
+  if(k===' ')shooting=false;
+});
+
+// drag on arena to move
+function canvasPos(e){
+  var r=canvas.getBoundingClientRect();
+  return {x:(e.clientX-r.left)/r.width*W, y:(e.clientY-r.top)/r.height*H};
+}
+canvas.addEventListener('pointerdown',function(e){
+  if(state!=='playing')return;
+  dragTarget=canvasPos(e);canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove',function(e){ if(dragTarget)dragTarget=canvasPos(e); });
+canvas.addEventListener('pointerup',function(){dragTarget=null;});
+canvas.addEventListener('pointercancel',function(){dragTarget=null;});
+
+/* ---------- pickers ---------- */
+var heroesEl=$('heroes');
+HEROES.forEach(function(h,i){
+  var b=document.createElement('button');
+  b.className='hero';b.setAttribute('aria-pressed',i===0?'true':'false');
+  b.innerHTML='<span class="face" style="background:'+h.color+'">'+h.name.charAt(0)+'</span>'+h.name+'<small>'+h.desc+'</small>';
+  b.addEventListener('click',function(){
+    hero=h;
+    heroesEl.querySelectorAll('.hero').forEach(function(x){x.setAttribute('aria-pressed','false');});
+    b.setAttribute('aria-pressed','true');
+    setupRound();beep(740,.1,'square',.05);
+  });
+  heroesEl.appendChild(b);
+});
+var diffsEl=$('diffs');
+DIFFS.forEach(function(d,i){
+  var b=document.createElement('button');
+  b.className='diff';b.textContent=d.name;b.setAttribute('aria-pressed',i===0?'true':'false');
+  b.addEventListener('click',function(){
+    diff=d;
+    diffsEl.querySelectorAll('.diff').forEach(function(x){x.setAttribute('aria-pressed','false');});
+    b.setAttribute('aria-pressed','true');beep(740,.1,'square',.05);
+  });
+  diffsEl.appendChild(b);
+});
+
+setupRound();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
